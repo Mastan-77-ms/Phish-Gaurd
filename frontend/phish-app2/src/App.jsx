@@ -5,6 +5,7 @@ import Header from "./Header";
 import Dashboard from "./pages/Dashboard";
 import Analyze from "./pages/Analyze";
 import History from "./pages/History";
+import Report from "./pages/Report";
 
 export default function App() {
   const [theme, setTheme] = useState(() => {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/" element={<Dashboard showHistory={showHistory} lastScanResult={lastScanResult} onClearResult={() => setLastScanResult(null)} />} />
           <Route path="/analyze" element={<Analyze onScanComplete={handleScanResult} />} />
           <Route path="/history" element={<History onRescan={handleScanResult} />} />
+          <Route path="/report" element={<Report />} />
         </Routes>
       </div>
     </div>

@@ -1,72 +1,8 @@
 import "./RiskReasons.css";
+import { evaluateReasons } from "./utils/evaluateReasons";
 
 export default function RiskReasons({ reasons, status }) {
-  // Define all security checks that should be shown
-  const allSecurityChecks = [
-    { id: "https", label: "HTTPS/SSL Encryption", icon: "🔒" },
-    { id: "tld", label: "Legitimate Top-Level Domain", icon: "🌐" },
-    { id: "subdomain", label: "Valid Subdomain Structure", icon: "🔗" },
-    { id: "keywords", label: "No Phishing Keywords", icon: "🔍" },
-    { id: "characters", label: "No Unsafe Characters", icon: "⚠️" },
-    { id: "ip", label: "Uses Domain Name (Not IP)", icon: "📍" },
-    { id: "length", label: "Normal URL Length", icon: "📏" }
-  ];
-
-  // Categorize reasons by check type
-  const getCheckStatus = () => {
-    const checks = {};
-    
-    // Initialize all checks as satisfied
-    allSecurityChecks.forEach(check => {
-      checks[check.id] = {
-        satisfied: true,
-        reasons: [],
-        details: check
-      };
-    });
-
-    // Mark unsatisfied checks based on reasons
-    if (reasons && reasons.length > 0) {
-      reasons.forEach(reason => {
-        const reasonLower = reason.toLowerCase();
-        
-        // Check if reason is positive ([+]) or negative (→ or [HIGH RISK])
-        const isPositiveReason = reason.includes("[+]");
-        const isNegativeReason = reason.includes("→") || reasonLower.includes("[high risk]") || reasonLower.includes("[warn]") || reasonLower.includes("critical");
-        
-        if (reasonLower.includes("protocol") && (reasonLower.includes("invalid") || reasonLower.includes("instead"))) {
-          // Invalid protocol is always a FAILURE, even without "→" marker
-          const isCriticalProtocolIssue = reasonLower.includes("invalid");
-          checks["https"].satisfied = isCriticalProtocolIssue ? false : !isNegativeReason;
-          checks["https"].reasons.push(reason);
-        } else if (reasonLower.includes("tld") || reasonLower.includes("top level domain")) {
-          checks["tld"].satisfied = isPositiveReason ? true : !isNegativeReason;
-          checks["tld"].reasons.push(reason);
-        } else if (reasonLower.includes("subdomain")) {
-          checks["subdomain"].satisfied = isPositiveReason ? true : !isNegativeReason;
-          checks["subdomain"].reasons.push(reason);
-        } else if (reasonLower.includes("keyword")) {
-          checks["keywords"].satisfied = isPositiveReason ? true : !isNegativeReason;
-          checks["keywords"].reasons.push(reason);
-        } else if (reasonLower.includes("character") || reasonLower.includes("unsafe")) {
-          checks["characters"].satisfied = isPositiveReason ? true : !isNegativeReason;
-          checks["characters"].reasons.push(reason);
-        } else if (reasonLower.includes("ip") || reasonLower.includes("domain name")) {
-          // IP check: PASS if positive ([+]), FAIL if contains critical IP address warning
-          const isCriticalIPFailure = reasonLower.includes("critical") && reasonLower.includes("ip address");
-          checks["ip"].satisfied = isPositiveReason ? true : (isCriticalIPFailure ? false : !isNegativeReason);
-          checks["ip"].reasons.push(reason);
-        } else if (reasonLower.includes("length")) {
-          checks["length"].satisfied = isPositiveReason ? true : !isNegativeReason;
-          checks["length"].reasons.push(reason);
-        }
-      });
-    }
-
-    return checks;
-  };
-
-  const checks = getCheckStatus();
+  const { checks } = evaluateReasons(reasons || []);
   const isPhishing = status === "PHISHING";
   const isSuspicious = status === "SUSPICIOUS";
   const isSafe = status === "SAFE";
@@ -89,9 +25,11 @@ export default function RiskReasons({ reasons, status }) {
         <span className="header-icon">{getHeaderIcon()}</span>
         <span className="header-title">{getHeaderText()}</span>
         <span className="reasons-count">
-          {reasons && reasons.length > 0 
-            ? `(${reasons.length} ${reasons.length === 1 ? 'Issue' : 'Issues'} Found)` 
-            : '(All Checks Passed)'}
+          {isSafe
+            ? '(All Checks Passed)'
+            : reasons && reasons.length > 0
+              ? `(${reasons.length} ${reasons.length === 1 ? 'Issue' : 'Issues'} Found)`
+              : '(All Checks Passed)'}
         </span>
       </div>
 

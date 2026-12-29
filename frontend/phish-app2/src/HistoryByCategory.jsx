@@ -55,6 +55,8 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
     return "✓ SAFE";
   };
 
+  const sanitizeScore = (s) => Math.round(Math.min(Math.max(Number(s) || 0, 0), 100));
+
   if (Object.keys(groupedHistory).length === 0) {
     return <p className="empty-state">No analysis records. Start by entering a URL above.</p>;
   }
@@ -87,15 +89,15 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
                   <span 
                     className="category-status"
                     style={{ 
-                      backgroundColor: getRiskColor(latestScan.risk_score),
+                      backgroundColor: getRiskColor(sanitizeScore(latestScan.risk_score)),
                       color: '#fff'
                     }}
                   >
-                    {getRiskLabel(latestScan.risk_score)}
+                    {getRiskLabel(sanitizeScore(latestScan.risk_score))}
                   </span>
                   
                   <span className="category-score">
-                    Latest: {latestScan.risk_score}%
+                    Latest: {sanitizeScore(latestScan.risk_score)}%
                   </span>
                   
                   <span 
@@ -159,18 +161,18 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
                             <div 
                               className="score-fill"
                               style={{
-                                width: `${scan.risk_score}%`,
-                                backgroundColor: getRiskColor(scan.risk_score)
+                                width: `${sanitizeScore(scan.risk_score)}%`,
+                                backgroundColor: getRiskColor(sanitizeScore(scan.risk_score))
                               }}
                             />
                           </div>
-                          <span className="score-text">{scan.risk_score}%</span>
+                          <span className="score-text">{sanitizeScore(scan.risk_score)}%</span>
                         </div>
 
                         <div className="detail-cell">
                           <label>Status</label>
                           <span className="status-text">
-                            {getRiskLabel(scan.risk_score)}
+                            {getRiskLabel(sanitizeScore(scan.risk_score))}
                           </span>
                         </div>
 
@@ -244,7 +246,7 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
             </div>
 
             {/* Modal Stats Bar */}
-            <div className="modal-stats-bar">
+              <div className="modal-stats-bar">
               <div className="stat-item">
                 <span className="stat-label">Total Scans:</span>
                 <span className="stat-value">{selectedUrlScans.length}</span>
@@ -253,14 +255,14 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
                 <span className="stat-label">Latest Risk:</span>
                 <span 
                   className="stat-risk"
-                  style={{ backgroundColor: getRiskColor(selectedUrlScans[0].risk_score) }}
+                  style={{ backgroundColor: getRiskColor(sanitizeScore(selectedUrlScans[0].risk_score)) }}
                 >
-                  {selectedUrlScans[0].risk_score}%
+                  {sanitizeScore(selectedUrlScans[0].risk_score)}%
                 </span>
               </div>
               <div className="stat-item">
                 <span className="stat-label">Status:</span>
-                <span className="stat-status">{getRiskLabel(selectedUrlScans[0].risk_score)}</span>
+                <span className="stat-status">{getRiskLabel(sanitizeScore(selectedUrlScans[0].risk_score))}</span>
               </div>
               <div className="stat-item">
                 <span className="stat-label">Last Scan:</span>
@@ -284,9 +286,9 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
                       </div>
                       <div 
                         className="scan-status-badge"
-                        style={{ backgroundColor: getRiskColor(scan.risk_score) }}
+                        style={{ backgroundColor: getRiskColor(sanitizeScore(scan.risk_score)) }}
                       >
-                        {getRiskLabel(scan.risk_score)}
+                        {getRiskLabel(sanitizeScore(scan.risk_score))}
                       </div>
                     </div>
 
@@ -300,12 +302,12 @@ export default function HistoryByCategory({ history, onRescan, onDelete, loading
                               <div 
                                 className="score-bar-fill"
                                 style={{
-                                  width: `${scan.risk_score}%`,
-                                  backgroundColor: getRiskColor(scan.risk_score)
+                                  width: `${sanitizeScore(scan.risk_score)}%`,
+                                  backgroundColor: getRiskColor(sanitizeScore(scan.risk_score))
                                 }}
                               />
                             </div>
-                            <span className="score-percentage">{scan.risk_score}%</span>
+                            <span className="score-percentage">{sanitizeScore(scan.risk_score)}%</span>
                           </div>
                         </div>
 

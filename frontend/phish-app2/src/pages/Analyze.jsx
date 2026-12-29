@@ -1,6 +1,7 @@
 import { useState } from "react";
 import FeatureAnalysis from "../FeatureAnalysis";
 import RiskReasons from "../RiskReasons";
+import { evaluateReasons } from "../utils/evaluateReasons";
 import "./Analyze.css";
 
 export default function Analyze({ onScanComplete }) {
@@ -24,17 +25,33 @@ export default function Analyze({ onScanComplete }) {
         body: JSON.stringify({ url })
       });
 
-      const data = await res.json();
+      const responseText = await res.text();
+      let data;
+
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error("The scan server returned an invalid response. Make sure the Node and ML servers are running.");
+      }
+
+      if (!res.ok) {
+        throw new Error(data.details || data.error || `Scan request failed (${res.status})`);
+      }
+
+      const { features } = evaluateReasons(data.risk_reasons || []);
+      // Sanitize and normalize score coming from backend
+      const sanitizedScore = Math.round(Math.min(Math.max(Number(data.risk_score) || 0, 0), 100));
+
       const result = {
         url: data.url,
-        score: data.risk_score !== undefined ? data.risk_score : 0,
+        score: sanitizedScore,
         isPhishing: data.status === "PHISHING",
         isSuspicious: data.status === "SUSPICIOUS",
         status: data.status,
         risk_label: data.risk_label,
         response_time: data.response_time,
         risk_reasons: data.risk_reasons || [],
-        features: data.features || {}
+        features: features
       };
       setResult(result);
       // Pass scan result to parent App component

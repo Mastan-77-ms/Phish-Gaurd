@@ -1,5 +1,8 @@
 import { useEffect, useState, useCallback } from "react";
 import "../Dashboard.css";
+import { evaluateReasons } from "../utils/evaluateReasons";
+import RiskReasons from "../RiskReasons";
+import FeatureAnalysis from "../FeatureAnalysis";
 
 export default function Dashboard({ showHistory, lastScanResult, onClearResult }) {
   const [history, setHistory] = useState([]);
@@ -7,17 +10,19 @@ export default function Dashboard({ showHistory, lastScanResult, onClearResult }
   const loadHistory = useCallback(async () => {
     try {
       const res = await fetch("http://localhost:3001/api/history");
+      if (!res.ok) throw new Error(`History request failed (${res.status})`);
+
       const data = await res.json();
-      setHistory(data);
+      setHistory(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Error loading history:", error);
+      setHistory([]);
     }
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadHistory();
-  }, [loadHistory]);
+  }, [loadHistory, lastScanResult]);
 
   const stats = {
     totalScans: history.length,
@@ -28,55 +33,80 @@ export default function Dashboard({ showHistory, lastScanResult, onClearResult }
 
   const phishingRatio = stats.totalScans === 0 ? 0 : ((stats.phishingLinks / stats.totalScans) * 100).toFixed(2);
 
+  const scanReasons = lastScanResult
+    ? lastScanResult.risk_reasons || lastScanResult.reasons || []
+    : [];
+  const recentFeatures = lastScanResult
+    ? lastScanResult.features || evaluateReasons(scanReasons).features
+    : null;
+  const displayScore = lastScanResult
+    ? Math.round(Math.min(Math.max(Number(lastScanResult.score) || 0, 0), 100))
+    : 0;
+  const resultStatus = lastScanResult
+    ? (lastScanResult.status || (lastScanResult.isPhishing ? "PHISHING" : lastScanResult.isSuspicious ? "SUSPICIOUS" : "SAFE")).toUpperCase()
+    : "SAFE";
+  const isPhishing = resultStatus === "PHISHING";
+  const isSuspicious = resultStatus === "SUSPICIOUS";
+  const glowClass = displayScore >= 70 ? "high-risk-glow" : displayScore >= 40 ? "medium-risk-glow" : "low-risk-glow";
+  const boxShadow = displayScore >= 70
+    ? "0 0 30px rgba(255, 0, 0, 0.6), 0 0 60px rgba(255, 0, 0, 0.3)"
+    : displayScore >= 40
+      ? "0 0 30px rgba(255, 152, 0, 0.6), 0 0 60px rgba(255, 152, 0, 0.3)"
+      : "0 0 30px rgba(76, 175, 80, 0.6), 0 0 60px rgba(76, 175, 80, 0.3)";
+
   return (
     <div className="dashboard-container">
       <h2 className="dashboard-title">Security Dashboard</h2>
       
       {/* Show Recent Scan Result if available */}
       {lastScanResult && (
-        <div className={`recent-result ${lastScanResult.isPhishing ? "phishing" : lastScanResult.isSuspicious ? "suspicious" : "safe"}`}>
+        <div className={`recent-result ${isPhishing ? "phishing" : isSuspicious ? "suspicious" : "safe"}`}>
           <div className="result-left">
-            <div 
-              className={`risk-circle ${lastScanResult.score >= 70 ? "high-risk-glow" : lastScanResult.score >= 40 ? "medium-risk-glow" : "low-risk-glow"}`}
-              style={{
-                boxShadow: lastScanResult.score >= 70 
-                  ? "0 0 30px rgba(255, 0, 0, 0.6), 0 0 60px rgba(255, 0, 0, 0.3)"
-                  : lastScanResult.score >= 40
-                  ? "0 0 30px rgba(255, 152, 0, 0.6), 0 0 60px rgba(255, 152, 0, 0.3)"
-                  : "0 0 30px rgba(76, 175, 80, 0.6), 0 0 60px rgba(76, 175, 80, 0.3)"
-              }}
+            <div
+              className={`risk-circle ${glowClass}`}
+              style={{ boxShadow }}
             >
               <svg viewBox="0 0 100 100" className="progress-ring-svg">
                 <circle cx="50" cy="50" r="45" className="progress-ring-bg" />
-                <circle cx="50" cy="50" r="45" className="progress-ring" 
-                  style={{ '--percentage': lastScanResult.score }} />
+                <circle cx="50" cy="50" r="45" className="progress-ring"
+                  style={{ '--percentage': displayScore }} />
               </svg>
-              <div 
+              <div
                 className="risk-score"
                 style={{
-                  color: lastScanResult.score >= 70 
-                    ? '#ff0000' 
-                    : lastScanResult.score >= 30
-                    ? '#ff9800'
-                    : '#4caf50'
+                  color: displayScore >= 70
+                    ? '#ff0000'
+                    : displayScore >= 30
+                      ? '#ff9800'
+                      : '#4caf50'
                 }}
               >
-                {lastScanResult.score}%
+                {displayScore}%
               </div>
               <div className="risk-label">Risk Score</div>
             </div>
           </div>
 
           <div className="result-right">
-            <div className={`status-indicator ${lastScanResult.isPhishing ? "threat" : lastScanResult.isSuspicious ? "caution" : "safe"}`}>
-              <span className="status-icon">{lastScanResult.isPhishing ? "⚠️" : lastScanResult.isSuspicious ? "⚡" : "✓"}</span>
-              <span className="status-text">{lastScanResult.isPhishing ? "HIGH RISK" : lastScanResult.isSuspicious ? "MEDIUM RISK" : "LOW RISK"}</span>
+            <div className={`status-indicator ${isPhishing ? "threat" : isSuspicious ? "caution" : "safe"}`}>
+              <span className="status-icon">{isPhishing ? "⚠️" : isSuspicious ? "⚡" : "✓"}</span>
+              <span className="status-text">{isPhishing ? "HIGH RISK" : isSuspicious ? "MEDIUM RISK" : "LOW RISK"}</span>
             </div>
             <p className="result-url">{lastScanResult.url}</p>
-            <div className={`status-badge ${lastScanResult.isPhishing ? "malicious" : lastScanResult.isSuspicious ? "suspicious" : "safe"}`}>
-              Status: {lastScanResult.isPhishing ? "MALICIOUS" : lastScanResult.isSuspicious ? "SUSPICIOUS" : "SAFE"}
+            <div className={`status-badge ${isPhishing ? "malicious" : isSuspicious ? "suspicious" : "safe"}`}>
+              Status: {isPhishing ? "MALICIOUS" : isSuspicious ? "SUSPICIOUS" : "SAFE"}
             </div>
-            <button className="close-result-btn" onClick={onClearResult}>✕ Clear</button>
+            <button type="button" className="close-result-btn" onClick={onClearResult}>✕ Clear</button>
+
+            <div style={{ marginTop: "1rem" }}>
+              <RiskReasons reasons={scanReasons} status={resultStatus} />
+            </div>
+
+            {recentFeatures && (
+              <div style={{ marginTop: "1rem" }}>
+                <FeatureAnalysis features={recentFeatures} />
+              </div>
+            )}
           </div>
         </div>
       )}

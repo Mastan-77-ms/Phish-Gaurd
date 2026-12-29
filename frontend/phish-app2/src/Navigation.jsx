@@ -32,6 +32,14 @@ export default function Navigation() {
           <span className="nav-icon">📜</span>
           <span className="nav-text">History</span>
         </Link>
+
+        <Link 
+          to="/report" 
+          className={`nav-link ${isActive("/report") ? "active" : ""}`}
+        >
+          <span className="nav-icon">🚨</span>
+          <span className="nav-text">Report</span>
+        </Link>
       </div>
     </nav>
   );

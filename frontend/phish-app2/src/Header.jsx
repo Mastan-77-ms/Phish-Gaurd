@@ -40,6 +40,14 @@ export default function Header({ theme, onToggleTheme, showHistory, onToggleHist
           <span className="nav-icon">📜</span>
           <span className="nav-text">History</span>
         </Link>
+
+        <Link 
+          to="/report" 
+          className={`nav-link ${isActive("/report") ? "active" : ""}`}
+        >
+          <span className="nav-icon">🚨</span>
+          <span className="nav-text">Report</span>
+        </Link>
       </nav>
 
       <div className="header-controls">

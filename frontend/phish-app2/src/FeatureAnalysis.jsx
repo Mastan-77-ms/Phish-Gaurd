@@ -27,7 +27,7 @@ export default function FeatureAnalysis({ features }) {
     const bgColor = data.safe ? 'feature-safe' : 'feature-suspicious';
     const icon = data.icon || (data.safe ? '✓' : '✗');
     const iconClass = data.safe ? 'icon-safe' : 'icon-suspicious';
-    const riskScore = data.risk_score || 0;
+    const riskScore = Math.round(Math.min(Math.max(Number(data.risk_score) || 0, 0), 100));
 
     return (
       <div className={`feature-item ${bgColor}`}>

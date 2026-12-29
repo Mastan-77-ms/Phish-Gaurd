@@ -1,6 +1,6 @@
 """
 FastAPI ML Server for Phishing Detection
-Simple version with basic feature extraction and ML prediction
+Supports both Deep Learning (Neural Network) and Random Forest models
 """
 
 import time
@@ -8,6 +8,7 @@ import sqlite3
 import joblib
 import os
 import json
+import numpy as np
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,9 +16,21 @@ from pydantic import BaseModel
 from urllib.parse import urlparse
 import re
 
+# Try to import TensorFlow/Keras for neural network support
+try:
+    import tensorflow as tf
+    from tensorflow import keras
+    TENSORFLOW_AVAILABLE = True
+except ImportError:
+    TENSORFLOW_AVAILABLE = False
+    print("[WARNING] TensorFlow not installed. Neural Network model will not be available.")
+
 # --- CONFIGURATION ---
 DB_NAME = "scan_history.db"
 MODEL_FILE = "phishing_model.pkl"
+DL_MODEL_FILE = "phishing_dl_model.h5"  # Deep Learning model
+SCALER_FILE = "feature_scaler.pkl"  # Feature scaler for DL model
+METADATA_FILE = "model_metadata.pkl"  # Model metadata
 
 # --- DATA MODELS ---
 class ScanRequest(BaseModel):
@@ -148,16 +161,31 @@ class PhishingEngine:
         '|': "Pipe unsafe delimiter.",
         '{': "Open Brace used in coding/templating logic.",
         '}': "Close Brace used in coding/templating logic.",
-        '`': "Backtick used for command execution in some systems."
+        '`': "Backtick used for command execution in some systems.",
+        ',': "Comma is NOT valid in domain hostnames. Often indicates malformed or injection URL.",
+        ';': "Semicolon is NOT valid in domain hostnames. Often indicates parameter injection or malformed URL."
     }
     
     def __init__(self, model_file=MODEL_FILE):
         self.model_file = model_file
         self.model_dict = None
-        self.model = self.load_model()
+        self.model = None
+        self.dl_model = None  # Deep Learning model
+        self.scaler = None  # Feature scaler for DL
+        self.metadata = None  # DL model metadata
+        self.model_type = None  # 'random_forest', 'neural_network', or None
+        
+        # Try to load deep learning model first (preferred)
+        self.load_dl_model()
+        # If DL model not available, try to load random forest
+        if self.dl_model is None:
+            self.load_rf_model()
         
         # Whitelist of known safe domains
         self.safe_domains = {
+            # General example and testing domains
+            'example.com', 'www.example.com',
+
             # Social Media & Communication
             'google.com', 'www.google.com',
             'accounts.google.com', 'mail.google.com', 'drive.google.com', 'docs.google.com',
@@ -299,16 +327,130 @@ class PhishingEngine:
             'arxiv.org', 'www.arxiv.org',
             'researchgate.net', 'www.researchgate.net',
             'scholar.google.com', 'scholar.google.com',
+            
+            # Educational Institutions - Guntur & Andhra Pradesh Region
+            # Guntur Colleges & Universities
+            'vvitguntur.com', 'www.vvitguntur.com',  # VVIT Guntur
+            'rvrjcce.ac.in', 'www.rvrjcce.ac.in',  # RVR & JC College
+            'vignan.ac.in', 'www.vignan.ac.in',  # Vignan Foundation
+            'kluniversity.in', 'www.kluniversity.in',  # K L Deemed University
+            'srmap.edu.in', 'www.srmap.edu.in',  # SRM University AP
+            'becbapatla.ac.in', 'www.becbapatla.ac.in',  # Bapatla Engineering
+            'nrtec.in', 'www.nrtec.in',  # Narasaraopeta Engineering
+            'vignanlara.org', 'www.vignanlara.org',  # Vignan's Lara
+            'kitsguntur.ac.in', 'www.kitsguntur.ac.in',  # KITS Guntur
+            'chalapathiengg.ac.in', 'www.chalapathiengg.ac.in',  # Chalapathi Engineering
+            'tmecnrt.org', 'www.tmecnrt.org',  # Tirumala Engineering
+            'khitguntur.ac.in', 'www.khitguntur.ac.in',  # KHIT Guntur
+            'chebroluengineering.ac.in', 'www.chebroluengineering.ac.in',  # Chebrolu Engineering
+            'nriit.edu.in', 'www.nriit.edu.in',  # NRI Institute (Guntur)
+            'smce.ac.in', 'www.smce.ac.in',  # Sri Mittapalli College
+            'ucet.ac.in', 'www.ucet.ac.in',  # Universal College
+            'stmarysguntur.com', 'www.stmarysguntur.com',  # St. Mary's Guntur
+            'nie.net.in', 'www.nie.net.in',  # Newton's Institute
+            'litam.ac.in', 'www.litam.ac.in',  # Loyola Institute
+            'eswarcollegeofengg.org', 'www.eswarcollegeofengg.org',  # Eswar College
+            'malinenicolleges.ac.in', 'www.malinenicolleges.ac.in',  # Malineni Colleges
+            'hcet.ac.in', 'www.hcet.ac.in',  # Hindu College Engineering
+            'vignannirula.org', 'www.vignannirula.org',  # Vignan's Nirula Women
+            
+            # JNTU & Central Universities
+            'andhrauniversity.edu.in', 'www.andhrauniversity.edu.in',  # Andhra University
+            'jntuk.edu.in', 'www.jntuk.edu.in',  # JNTU Kakinada
+            'jntua.ac.in', 'www.jntua.ac.in',  # JNTU Anantapur
+            'svuce.edu.in', 'www.svuce.edu.in',  # SVU College Engineering
+            
+            # Broader AP Region - Visakhapatnam Area
+            'gvpce.ac.in', 'www.gvpce.ac.in',  # Gayatri Vidya Parishad
+            'gprec.ac.in', 'www.gprec.ac.in',  # G. Pulla Reddy
+            
+            # Vijayawada & Krishna District
+            'vrsiddhartha.ac.in', 'www.vrsiddhartha.ac.in',  # VR Siddhartha Engineering
+            'pvpsiddhartha.ac.in', 'www.pvpsiddhartha.ac.in',  # Prasad V Potluri
+            'vishnu.edu.in', 'www.vishnu.edu.in',  # Vishnu Institute
+            'svecw.edu.in', 'www.svecw.edu.in',  # Shri Vishnu Women
+            'srkrec.ac.in', 'www.srkrec.ac.in',  # SRKR Engineering
+            'aec.edu.in', 'www.aec.edu.in',  # Aditya Engineering
+            'lbrce.ac.in', 'www.lbrce.ac.in',  # Lakireddy Bali Reddy
+            
+            # Tirupati & Chittoor District
+            'svec.education', 'www.svec.education',  # Sree Vidyanikethan
+            
+            # Other AP Colleges
+            'gmrit.org', 'www.gmrit.org',  # GMR Institute
+            'mits.ac.in', 'www.mits.ac.in',  # Madanapalle Institute
+            'rgmcet.edu.in', 'www.rgmcet.edu.in',  # Rajeev Gandhi Memorial
+            'anits.edu.in', 'www.anits.edu.in',  # Anil Neerukonda Institute
+            'gecgudlavalleru.ac.in', 'www.gecgudlavalleru.ac.in',  # Seshadri Rao
+            'srivasaviengg.ac.in', 'www.srivasaviengg.ac.in',  # Sri Vasavi Engineering
+            'swarnandhra.ac.in', 'www.swarnandhra.ac.in',  # Swarnandhra College
+            'raghuenggcollege.com', 'www.raghuenggcollege.com',  # Raghu Engineering
+            'lendi.org', 'www.lendi.org',  # Lendi Institute
+            'adityatekkali.edu.in', 'www.adityatekkali.edu.in',  # Aditya Institute Tekkali
+            'sasi.ac.in', 'www.sasi.ac.in',  # Sasi Institute
+            'pace.ac.in', 'www.pace.ac.in',  # Pace Institute
+            'qiscet.edu.in', 'www.qiscet.edu.in',  # QIS College
         }
 
-    def load_model(self):
-        """Load ML model"""
+    def _is_whitelisted_domain(self, domain: str) -> bool:
+        """Return True if domain is exactly a safe domain or a subdomain of a safe domain.
+
+        Examples:
+        - 'google.com' -> True
+        - 'accounts.google.com' -> True (subdomain)
+        - 'evil-google.com' -> False
+        """
+        if not domain:
+            return False
+        d = domain.lower()
+        for sd in self.safe_domains:
+            sd = sd.lower()
+            if d == sd or d.endswith('.' + sd):
+                return True
+        return False
+
+    def load_dl_model(self):
+        """Load Deep Learning (Keras) model"""
         try:
-            # Check if model file exists
+            if not TENSORFLOW_AVAILABLE:
+                print("[DL MODEL] TensorFlow not installed. Skipping Deep Learning model.")
+                return False
+            
+            if not os.path.exists(DL_MODEL_FILE):
+                print(f"[DL MODEL] Model file not found: {DL_MODEL_FILE}")
+                return False
+            
+            # Load model
+            self.dl_model = keras.models.load_model(DL_MODEL_FILE)
+            print(f"[DL MODEL] ✅ Neural Network model loaded successfully from {DL_MODEL_FILE}")
+            
+            # Load scaler
+            if os.path.exists(SCALER_FILE):
+                self.scaler = joblib.load(SCALER_FILE)
+                print(f"[DL MODEL] ✅ Feature scaler loaded")
+            else:
+                print(f"[DL MODEL] ⚠ Feature scaler not found: {SCALER_FILE}")
+            
+            # Load metadata
+            if os.path.exists(METADATA_FILE):
+                self.metadata = joblib.load(METADATA_FILE)
+                print(f"[DL MODEL] ✅ Model metadata loaded")
+                print(f"[DL MODEL] Model Accuracy: {self.metadata.get('accuracy', 'N/A')}")
+            
+            self.model_type = 'neural_network'
+            return True
+            
+        except Exception as e:
+            print(f"[DL MODEL] ❌ Failed to load Neural Network model: {e}")
+            return False
+    
+    def load_rf_model(self):
+        """Load Random Forest model (fallback)"""
+        try:
             if not os.path.exists(self.model_file):
-                print(f"[ERROR] Model file not found: {self.model_file}")
+                print(f"[RF MODEL] Model file not found: {self.model_file}")
                 print(f"[INFO] Using safety checks only (character detection & protocol validation)")
-                return None
+                return False
             
             loaded = joblib.load(self.model_file)
             
@@ -316,24 +458,30 @@ class PhishingEngine:
             if isinstance(loaded, dict):
                 if 'model' in loaded and 'feature_names' in loaded:
                     self.model_dict = loaded
-                    print(f"[SYSTEM] [OK] ML Model loaded successfully (dict format)")
-                    print(f"[SYSTEM] [OK] Model has {len(loaded['feature_names'])} features")
-                    return loaded['model']  # Return the actual sklearn model
+                    self.model = loaded['model']
+                    print(f"[RF MODEL] ✅ Random Forest model loaded successfully")
+                    print(f"[RF MODEL] Model has {len(loaded['feature_names'])} features")
                 else:
-                    print(f"[ERROR] Unknown model dict format. Keys: {list(loaded.keys())}")
-                    return None
+                    print(f"[RF MODEL] ❌ Unknown model dict format. Keys: {list(loaded.keys())}")
+                    return False
             else:
                 # Direct model object
                 self.model_dict = None
-                print(f"[SYSTEM] [OK] ML Model loaded successfully (object format)")
+                self.model = loaded
+                print(f"[RF MODEL] ✅ Random Forest model loaded successfully")
                 if hasattr(loaded, 'feature_names_in_'):
-                    print(f"[SYSTEM] [OK] Model has {len(loaded.feature_names_in_)} features")
-                return loaded
+                    print(f"[RF MODEL] Model has {len(loaded.feature_names_in_)} features")
+            
+            self.model_type = 'random_forest'
+            return True
                 
         except Exception as e:
-            print(f"[ERROR] Failed to load model: {e}")
-            print(f"[INFO] Using safety checks only (character detection & protocol validation)")
-            return None
+            print(f"[RF MODEL] ❌ Failed to load Random Forest model: {e}")
+            return False
+
+    def load_model(self):
+        """Load ML model (backward compatibility)"""
+        return self.model
 
     def extract_features(self, url):
         """Extract basic features from URL"""
@@ -376,13 +524,13 @@ class PhishingEngine:
         reasons = []
         if not protocol:
             # No protocol specified
-            reasons.append("No protocol specified. URL must start with 'https://' or 'http://'.")
+            reasons.append("🚫 No protocol specified. URL must start with 'https://' or 'http://'.")
         elif protocol not in ['https', 'http']:
             # Invalid protocol - this is a critical security issue
-            reasons.append(f"Invalid protocol '{protocol}' used instead of 'https' or 'http'.")
+            reasons.append(f"🚫 Invalid protocol '{protocol}' used instead of 'https' or 'http'.")
         elif protocol == 'http':
             # HTTP instead of HTTPS - Show 20% risk score in message
-            reasons.append("Protocol uses 'http' instead of secure 'https' (Risk Score: 20%).")
+            reasons.append("→ Protocol uses 'http' instead of secure 'https' (Risk Score: 20%).")
         
         return reasons
 
@@ -414,6 +562,7 @@ class PhishingEngine:
             '.ga': '[HIGH RISK] Gabon domain (free TLD, phishing red flag).',
             '.cf': '[HIGH RISK] Central African Republic domain (free TLD, phishing red flag).',
             '.xyz': '[WARN] .xyz is often used for phishing. Verify the organization legitimately uses this TLD.',
+            '.top': '[WARN] .top domains can be used for deceptive sites. Verify the domain carefully.',
             '.click': '[WARN] .click TLD is sometimes used in phishing attacks.',
             '.download': '[WARN] .download TLD can be exploited for deceptive URLs.',
             '.stream': '[WARN] .stream TLD appears in phishing campaigns.',
@@ -524,7 +673,8 @@ class PhishingEngine:
         if detected_keywords:
             if len(detected_keywords) > 1:
                 return f"[HIGH RISK] - Contains {len(detected_keywords)} phishing keywords: {', '.join([k.split(' - ')[0].replace('[HIGH RISK]', 'verify/confirm/update').replace('[WARN]', 'login/account') for k in detected_keywords])}"
-            return detected_keywords[0]
+            keyword_name = next(keyword for keyword in phishing_keywords if keyword in url_lower)
+            return f"{detected_keywords[0].split(' - ', 1)[0]} - Phishing keyword '{keyword_name}' detected. {detected_keywords[0].split(' - ', 1)[1]}"
         
         return None
 
@@ -534,11 +684,10 @@ class PhishingEngine:
         parsed = urlparse(url)
         domain = parsed.netloc
         
-        # Check protocol
+        # Check protocol - ONLY HTTPS gets a positive reason
         if parsed.scheme == 'https':
             safe_reasons.append("[+] Legitimate SSL Certificate - Uses secure HTTPS protocol for encrypted connection.")
-        elif parsed.scheme == 'http':
-            safe_reasons.append("[!] Warning - Uses standard HTTP protocol instead of secure HTTPS.")
+        # NOTE: HTTP URLs should NOT get a positive reason - they will have HTTP warning in risk_reasons
         
         # Check for legitimate URL structure
         if parsed.netloc:
@@ -584,6 +733,30 @@ class PhishingEngine:
             # Check if domain is in safe whitelist first
             parsed = urlparse(url)
             domain = parsed.netloc.lower()
+            # Treat localhost and loopback addresses as suspicious
+            hostname = parsed.hostname or ""
+            if hostname.lower().startswith("localhost") or hostname == "127.0.0.1" or hostname == "::1":
+                return {
+                    "url": url,
+                    "status": "SUSPICIOUS",
+                    "risk_score": 75,
+                    "risk_label": "SUSPICIOUS",
+                    "risk_reasons": ["⚠️ Localhost/loopback address detected — treat as suspicious in reports."],
+                    "response_time": round(time.time() - start_time, 3)
+                }
+            
+            # CRITICAL: Check for invalid hostname delimiters (comma, semicolon)
+            # These are NEVER valid in domain names and indicate malformed or injection attempts
+            if hostname and (',' in hostname or ';' in hostname):
+                invalid_chars = [c for c in [',', ';'] if c in hostname]
+                return {
+                    "url": url,
+                    "status": "PHISHING",
+                    "risk_score": 95,
+                    "risk_label": "PHISHING",
+                    "risk_reasons": [f"🚫 CRITICAL: Hostname contains invalid delimiters {invalid_chars}. Domain hostnames cannot contain commas or semicolons. This is a malformed or injection attack URL."],
+                    "response_time": round(time.time() - start_time, 3)
+                }
             # CRITICAL: Check protocol FIRST - invalid protocol is a phishing red flag
             protocol_reasons = self._check_protocol(url)
             
@@ -600,6 +773,10 @@ class PhishingEngine:
                             "risk_reasons": [f"🚫 CRITICAL: {reason}"],
                             "response_time": round(time.time() - start_time, 3)
                         }
+                    # Add HTTP warning to risk_reasons (but don't return immediately)
+                    elif "http" in reason.lower() and "https" not in reason.lower():
+                        risk_reasons.append(reason)
+                        print(f"[PREDICT] HTTP protocol detected (insecure)")
             
             # CRITICAL: Check for IP address - URLs with IP addresses are NOT safe
             if self._contains_ip(url):
@@ -620,8 +797,36 @@ class PhishingEngine:
             domain_normalized = domain.replace('www.', '')
             domain_with_www = 'www.' + domain_normalized
             
-            if domain in self.safe_domains or domain_normalized in self.safe_domains or domain_with_www in self.safe_domains:
-                print(f"[PREDICT] ✓ Domain is in safe whitelist: {domain}")
+            has_unsafe_characters = bool(self._check_unsafe_characters(url))
+            if (
+                not has_unsafe_characters
+                and (
+                    self._is_whitelisted_domain(domain)
+                    or self._is_whitelisted_domain(domain_normalized)
+                    or self._is_whitelisted_domain(domain_with_www)
+                )
+            ):
+                print(f"[PREDICT] ✓ Domain is in safe whitelist (or subdomain): {domain}")
+                
+                # IMPORTANT: Still check for HTTP protocol even if domain is safe
+                # HTTP domains should get 20% risk score, not 0%
+                if protocol_reasons:
+                    for reason in protocol_reasons:
+                        # Check if this is an HTTP (not HTTPS) warning
+                        if "protocol uses 'http'" in reason.lower() or ("http" in reason.lower() and "https" not in reason.lower() and "invalid" not in reason.lower()):
+                            # HTTP detected on safe domain - still mark as risky (15-20%)
+                            risk_reasons.append(reason)
+                            print(f"[PREDICT] HTTP protocol detected on safe domain - marking as risky")
+                            return {
+                                "url": url,
+                                "status": "SUSPICIOUS",
+                                "risk_score": 15,
+                                "risk_label": "SUSPICIOUS",
+                                "risk_reasons": risk_reasons,
+                                "response_time": round(time.time() - start_time, 3)
+                            }
+                
+                # Only return SAFE if HTTPS is used or no protocol issues
                 safe_reasons = self._generate_safe_reasons(url)
                 return {
                     "url": url,
@@ -660,105 +865,147 @@ class PhishingEngine:
             
             # Protocol already checked at the beginning for critical invalid protocols
             # Only add HTTP (non-HTTPS) warning to reasons if not already invalid
-            if protocol_reasons:
-                for reason in protocol_reasons:
-                    if "http" in reason.lower() and "'http'" in reason.lower():
-                        risk_reasons.extend(protocol_reasons)
-                        print(f"[ANALYZE] HTTP (insecure) detected")
-                        break
+            # NOTE: This is deprecated - HTTP is handled in risk score calculation
             
             # Initialize risk score - ALWAYS START AT 0
             risk_score = 0
             
-            # Calculate risk based on ALL detected issues (always accumulate)
-            
-            # Boost for suspicious TLD
-            if tld_reason:
-                if '[HIGH RISK]' in tld_reason:
-                    risk_score = min(85, risk_score + 60)
-                    print(f"[SCORE] TLD boost +60 -> {risk_score}%")
-                else:
-                    risk_score = min(80, risk_score + 30)
-                    print(f"[SCORE] TLD boost +30 -> {risk_score}%")
-            
-            # Boost for suspicious subdomains
-            if subdomain_reason:
-                if '[HIGH RISK]' in subdomain_reason:
-                    risk_score = min(85, risk_score + 50)
-                    print(f"[SCORE] Subdomain boost +50 -> {risk_score}%")
-            
-            # Boost for phishing keywords
-            if keyword_reason:
-                if '[HIGH RISK]' in keyword_reason:
-                    risk_score = min(85, risk_score + 55)
-                    print(f"[SCORE] Keyword boost +55 -> {risk_score}%")
-                else:
-                    risk_score = min(80, risk_score + 25)
-                    print(f"[SCORE] Keyword boost +25 -> {risk_score}%")
-            
-            # Boost for unsafe characters
-            if unsafe_char_reasons:
-                risk_score = min(85, risk_score + 50)
-                print(f"[SCORE] Unsafe chars boost +50 -> {risk_score}%")
-            
-            # Track if HTTP was detected to prevent ML override
+            # CRITICAL: Check for HTTP first - must be done BEFORE other risk calculations
+            # HTTP protocol should ALWAYS result in 20% risk score
             http_detected = False
-            
-            # Boost for non-HTTPS (CRITICAL SECURITY ISSUE - HIGH PRIORITY)
             if protocol_reasons:
                 for reason in protocol_reasons:
-                    # Check if reason indicates INVALID protocol (highest risk)
-                    if "invalid protocol" in reason.lower():
-                        # Invalid protocol detected - CRITICAL PHISHING INDICATOR
-                        risk_score = 85
-                        print(f"[SCORE] INVALID PROTOCOL (critical phishing indicator) - risk_score set to 85%")
-                    # Check if reason indicates HTTP usage (not HTTPS)
-                    elif "'http'" in reason.lower() and not reason.lower().startswith("invalid"):
-                        # HTTP detected - set risk score to 20% as per security policy
+                    if "http" in reason.lower() and "https" not in reason.lower() and "invalid" not in reason.lower():
+                        # HTTP detected - immediately set to 20% and mark as http_detected
                         risk_score = 20
                         http_detected = True
-                        print(f"[SCORE] HTTP (insecure protocol detected) - risk_score set to 20%")
+                        print(f"[SCORE] HTTP PROTOCOL DETECTED - Risk score set to 20%")
+                        break  # Only process once
+            
+            # Only calculate additional risk if NOT HTTP (HTTP is fixed at 20%)
+            if not http_detected:
+                # Calculate risk based on ALL detected issues (always accumulate)
+                
+                # Boost for suspicious TLD
+                if tld_reason:
+                    if '[HIGH RISK]' in tld_reason:
+                        risk_score = min(85, risk_score + 60)
+                        print(f"[SCORE] TLD boost +60 -> {risk_score}%")
+                    else:
+                        risk_score = min(80, risk_score + 30)
+                        print(f"[SCORE] TLD boost +30 -> {risk_score}%")
+                
+                # Boost for suspicious subdomains
+                if subdomain_reason:
+                    if '[HIGH RISK]' in subdomain_reason:
+                        risk_score = min(85, risk_score + 50)
+                        print(f"[SCORE] Subdomain boost +50 -> {risk_score}%")
+                
+                # Boost for phishing keywords
+                if keyword_reason:
+                    if '[HIGH RISK]' in keyword_reason:
+                        risk_score = min(85, risk_score + 55)
+                        print(f"[SCORE] Keyword boost +55 -> {risk_score}%")
+                    else:
+                        risk_score = min(80, risk_score + 25)
+                        print(f"[SCORE] Keyword boost +25 -> {risk_score}%")
+                
+                # Boost for unsafe characters
+                if unsafe_char_reasons:
+                    risk_score = min(85, risk_score + 50)
+                    print(f"[SCORE] Unsafe chars boost +50 -> {risk_score}%")
+                
+                # Check for INVALID protocol (not HTTP or HTTPS)
+                if protocol_reasons:
+                    for reason in protocol_reasons:
+                        # Check if reason indicates INVALID protocol (highest risk)
+                        if "invalid protocol" in reason.lower():
+                            # Invalid protocol detected - CRITICAL PHISHING INDICATOR
+                            risk_score = 85
+                            print(f"[SCORE] INVALID PROTOCOL (critical phishing indicator) - risk_score set to 85%")
+                            break
             
             # Try to use ML model for additional prediction if available
             # But NOT if HTTP was explicitly detected (security policy: HTTP = 20% only)
-            if self.model and risk_score < 50 and not http_detected:
-                try:
-                    features = self.extract_features(url)
-                    
-                    if self.model_dict and 'feature_names' in self.model_dict:
-                        feature_names = self.model_dict['feature_names']
-                    elif hasattr(self.model, 'feature_names_in_'):
-                        feature_names = list(self.model.feature_names_in_)
-                    else:
-                        feature_names = []
-                    
-                    if feature_names:
-                        ordered_features = [features.get(fn, 0) for fn in feature_names]
-                        if ordered_features:
-                            try:
+            # A trained model is only used to add risk when heuristic evidence exists.
+            # With no heuristic flags, a model-only false positive must never override 0.
+            if risk_score < 50 and len(risk_reasons) > 0 and not http_detected:
+                # Try Deep Learning model first (preferred)
+                if self.dl_model and self.scaler:
+                    try:
+                        print(f"[ML] Using Deep Learning Neural Network model")
+                        parsed_url = urlparse(url)
+                        
+                        # Extract 14-feature set for neural network
+                        dl_features = {
+                            'qty_dot_url': url.count('.'),
+                            'qty_hyphen_url': url.count('-'),
+                            'qty_underline_url': url.count('_'),
+                            'qty_slash_url': url.count('/'),
+                            'qty_questionmark_url': url.count('?'),
+                            'qty_equal_url': url.count('='),
+                            'qty_at_url': url.count('@'),
+                            'qty_and_url': url.count('&'),
+                            'qty_exclamation_url': url.count('!'),
+                            'qty_space_url': url.count(' '),
+                            'qty_tilde_url': url.count('~'),
+                            'qty_comma_url': url.count(','),
+                            'qty_plus_url': url.count('+'),
+                            'qty_asterisk_url': url.count('*'),
+                        }
+                        
+                        # Convert to ordered array matching training
+                        feature_array = np.array([list(dl_features.values())])
+                        
+                        # Normalize features
+                        feature_scaled = self.scaler.transform(feature_array)
+                        
+                        # Get prediction
+                        dl_prediction = self.dl_model.predict(feature_scaled, verbose=0)
+                        # Use rounding to avoid flooring (e.g., 0.995 -> 100 instead of 99)
+                        ml_score = int(round(float(dl_prediction[0][0]) * 100))
+                        
+                        # Allow the model to add limited confidence, not override heuristics.
+                        risk_score = max(risk_score, min(ml_score, risk_score + 20, 69))
+                        
+                        print(f"[DL] Neural Network prediction: {ml_score}% | Heuristic flags: {len(risk_reasons)} | Final: {risk_score}%")
+                    except Exception as e:
+                        print(f"[DL] Prediction error: {e}")
+                        # Fall back to Random Forest if available
+                        if self.model and self.model_type == 'random_forest':
+                            print("[ML] Falling back to Random Forest model")
+                
+                # Use Random Forest if Deep Learning not available
+                elif self.model and self.model_type == 'random_forest':
+                    try:
+                        print(f"[ML] Using Random Forest model")
+                        features = self.extract_features(url)
+                        
+                        if self.model_dict and 'feature_names' in self.model_dict:
+                            feature_names = self.model_dict['feature_names']
+                        elif hasattr(self.model, 'feature_names_in_'):
+                            feature_names = list(self.model.feature_names_in_)
+                        else:
+                            feature_names = []
+                        
+                        if feature_names:
+                            ordered_features = [features.get(fn, 0) for fn in feature_names]
+                            if ordered_features:
                                 probability = self.model.predict_proba([ordered_features])[0][1]
-                                ml_score = int(probability * 100)
+                                # Round the probability to avoid off-by-one floor errors
+                                ml_score = int(round(float(probability) * 100))
                                 
-                                # IMPORTANT: Trust heuristic checks over ML model
-                                # If NO heuristic red flags found, keep URL as SAFE (don't let ML override)
-                                if len(risk_reasons) > 0:
-                                    # Heuristic found issues: consider ML score but don't exceed it if already risky
-                                    risk_score = max(risk_score, ml_score)
-                                else:
-                                    # NO heuristic red flags: only use ML if it's very confident (>85%)
-                                    # Otherwise trust the heuristics that said it's safe
-                                    if ml_score > 85:
-                                        risk_score = ml_score
-                                    else:
-                                        # ML is uncertain - trust heuristics: keep low score
-                                        risk_score = max(risk_score, min(ml_score, 15))  # Cap at 15% (low-medium)
+                                # Allow the model to add limited confidence, not override heuristics.
+                                risk_score = max(risk_score, min(ml_score, risk_score + 20, 69))
                                 
-                                print(f"[ML] Model prediction: {ml_score}% | Heuristic flags: {len(risk_reasons)} | Final: {risk_score}%")
-                            except Exception as e:
-                                print(f"[ML] Prediction error: {e}")
-                except Exception as e:
-                    print(f"[ML] Feature extraction error: {e}")
+                                print(f"[RF] Random Forest prediction: {ml_score}% | Heuristic flags: {len(risk_reasons)} | Final: {risk_score}%")
+                    except Exception as e:
+                        print(f"[RF] Prediction error: {e}")
             
+            # Heuristic-clean URLs must remain safe regardless of model probability.
+            if len(risk_reasons) == 0:
+                risk_score = 0
+
             # Ensure score is within 0-100 range
             if risk_score < 0:
                 risk_score = 0

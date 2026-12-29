@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import HistoryByCategory from "../HistoryByCategory";
+import { evaluateReasons } from "../utils/evaluateReasons";
 import "./History.css";
 
 export default function History({ onRescan }) {
@@ -13,6 +14,8 @@ export default function History({ onRescan }) {
   useEffect(() => {
     loadHistory();
   }, []);
+
+  const sanitizeScore = (s) => Math.round(Math.min(Math.max(Number(s) || 0, 0), 100));
 
   const loadHistory = async () => {
     try {
@@ -61,12 +64,19 @@ export default function History({ onRescan }) {
       const result = await res.json();
       // Call the onRescan callback to pass result to parent and show on dashboard
       if (onRescan) {
+        const sanitizeScore = (s) => Math.round(Math.min(Math.max(Number(s) || 0, 0), 100));
+        const { features } = evaluateReasons(result.risk_reasons || []);
         onRescan({
           url: urlToScan,
-          score: result.risk_score,
+          score: sanitizeScore(result.risk_score),
           isPhishing: result.status === "PHISHING",
           isSuspicious: result.status === "SUSPICIOUS",
           isSafe: result.status === "SAFE",
+          status: result.status,
+          risk_label: result.risk_label,
+          response_time: result.response_time,
+          risk_reasons: result.risk_reasons || [],
+          features: features,
           timestamp: new Date().toISOString()
         });
       }
@@ -133,11 +143,11 @@ export default function History({ onRescan }) {
                           <div className="detail-item">
                             <label>Risk Score</label>
                             <div className="score-display">
-                              <span className="score-value">{scan.risk_score}%</span>
+                              <span className="score-value">{sanitizeScore(scan.risk_score)}%</span>
                               <div className="score-bar">
                                 <div 
                                   className={`score-fill ${scan.status === "SAFE" ? "safe" : "phishing"}`}
-                                  style={{ width: `${scan.risk_score}%` }}
+                                  style={{ width: `${sanitizeScore(scan.risk_score)}%` }}
                                 ></div>
                               </div>
                             </div>

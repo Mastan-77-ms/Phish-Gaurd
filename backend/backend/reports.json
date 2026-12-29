@@ -1,0 +1,121 @@
+[
+  {
+    "report_id": "697a1e8f40c8a31b4c42b31c",
+    "url": "https://www.cloudskillsboost.google/public_profiles/f40f0980-76e4-4d1b-af88-d31c9012b7a8",
+    "email": "24bq5a4708@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "https://www.cloudskillsboost.google/public_profiles/f40f0980-76e4-4d1b-af88-d31c9012b7a8",
+      "status": "SAFE",
+      "risk_score": 15,
+      "risk_label": "SAFE",
+      "risk_reasons": [
+        "[+] Legitimate SSL Certificate - Uses secure HTTPS protocol for encrypted connection.",
+        "[+] Valid Domain Structure - Domain name structure is legitimate and properly formatted.",
+        "[+] No Unsafe Characters - No dangerous special characters detected in URL.",
+        "[+] Normal URL Length - URL length is within typical business website range.",
+        "[+] Uses Domain Name - URL uses domain name (not suspicious IP address).",
+        "[+] Normal Subdomain Count - No suspicious subdomain patterns detected."
+      ],
+      "response_time": 0.065
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T14:34:55.326Z"
+  },
+  {
+    "report_id": "697a20b540c8a31b4c42b321",
+    "url": "https://pojhgfdswerfgbnm,fd.com",
+    "email": "mastanvalis805@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "https://pojhgfdswerfgbnm,fd.com",
+      "status": "SAFE",
+      "risk_score": 15,
+      "risk_label": "SAFE",
+      "risk_reasons": [
+        "[+] Legitimate SSL Certificate - Uses secure HTTPS protocol for encrypted connection.",
+        "[+] Valid Domain Structure - Domain name structure is legitimate and properly formatted.",
+        "[+] No Unsafe Characters - No dangerous special characters detected in URL.",
+        "[+] Normal URL Length - URL length is within typical business website range.",
+        "[+] Uses Domain Name - URL uses domain name (not suspicious IP address).",
+        "[+] Normal Subdomain Count - No suspicious subdomain patterns detected.",
+        "[+] Legitimate Top Level Domain - Uses established .com/.org/.gov/.edu domain."
+      ],
+      "response_time": 0.058
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T14:44:05.649Z"
+  },
+  {
+    "report_id": "697a219140c8a31b4c42b32e",
+    "url": "http://hguhkglm.xyz",
+    "email": "mastanvalishaik.ai@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "http://hguhkglm.xyz",
+      "status": "SUSPICIOUS",
+      "risk_score": 65,
+      "risk_label": "SUSPICIOUS",
+      "risk_reasons": [
+        "[WARN] .xyz is often used for phishing. Verify the organization legitimately uses this TLD."
+      ],
+      "response_time": 0.05
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T14:47:45.340Z"
+  },
+  {
+    "report_id": "697a35ec00634b7e25f679e0",
+    "url": "http://12.165.35.34.com",
+    "email": "ertyuilkjbvcfgh@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "http://12.165.35.34.com",
+      "status": "PHISHING",
+      "risk_score": 90,
+      "risk_label": "PHISHING",
+      "risk_reasons": [
+        "🚫 CRITICAL: URL contains IP address (12.165.35.34) instead of domain name. Legitimate websites always use domain names. This is a major phishing indicator."
+      ],
+      "response_time": 0
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T16:14:36.971Z"
+  },
+  {
+    "report_id": "697a360800634b7e25f679e3",
+    "url": "http://12.165.35.34.com",
+    "email": "ertyuilkjbvcfgh@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "http://12.165.35.34.com",
+      "status": "PHISHING",
+      "risk_score": 90,
+      "risk_label": "PHISHING",
+      "risk_reasons": [
+        "🚫 CRITICAL: URL contains IP address (12.165.35.34) instead of domain name. Legitimate websites always use domain names. This is a major phishing indicator."
+      ],
+      "response_time": 0
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T16:15:04.894Z"
+  },
+  {
+    "report_id": "697a361f00634b7e25f679e6",
+    "url": "http://12.165.35.34.com",
+    "email": "ertyuilkjbvcfgh@gmail.com",
+    "status": "Under Review",
+    "analysis": {
+      "url": "http://12.165.35.34.com",
+      "status": "PHISHING",
+      "risk_score": 90,
+      "risk_label": "PHISHING",
+      "risk_reasons": [
+        "🚫 CRITICAL: URL contains IP address (12.165.35.34) instead of domain name. Legitimate websites always use domain names. This is a major phishing indicator."
+      ],
+      "response_time": 0
+    },
+    "email_sent": false,
+    "reported_at": "2026-01-28T16:15:27.143Z"
+  }
+]

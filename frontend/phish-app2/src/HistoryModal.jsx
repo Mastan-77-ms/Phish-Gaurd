@@ -3,6 +3,8 @@ import "./HistoryModal.css";
 export default function HistoryModal({ url, scans, onClose, onRescan, onDelete, loading }) {
   if (!url || !scans) return null;
 
+  const sanitizeScore = (s) => Math.round(Math.min(Math.max(Number(s) || 0, 0), 100));
+
   const getRiskColor = (score) => {
     if (score >= 70) return "#ff4040";
     if (score >= 30) return "#ffa500";
@@ -39,14 +41,14 @@ export default function HistoryModal({ url, scans, onClose, onRescan, onDelete, 
             <span className="stat-label">Latest Risk:</span>
             <span 
               className="stat-risk"
-              style={{ backgroundColor: getRiskColor(latestScan.risk_score) }}
+              style={{ backgroundColor: getRiskColor(sanitizeScore(latestScan.risk_score)) }}
             >
-              {latestScan.risk_score}%
+              {sanitizeScore(latestScan.risk_score)}%
             </span>
           </div>
           <div className="stat-item">
             <span className="stat-label">Status:</span>
-            <span className="stat-status">{getRiskLabel(latestScan.risk_score)}</span>
+            <span className="stat-status">{getRiskLabel(sanitizeScore(latestScan.risk_score))}</span>
           </div>
           <div className="stat-item">
             <span className="stat-label">Last Scan:</span>
@@ -73,9 +75,9 @@ export default function HistoryModal({ url, scans, onClose, onRescan, onDelete, 
                     </div>
                     <div 
                       className="scan-status-badge"
-                      style={{ backgroundColor: getRiskColor(scan.risk_score) }}
+                      style={{ backgroundColor: getRiskColor(sanitizeScore(scan.risk_score)) }}
                     >
-                      {getRiskLabel(scan.risk_score)}
+                      {getRiskLabel(sanitizeScore(scan.risk_score))}
                     </div>
                   </div>
 
@@ -86,15 +88,15 @@ export default function HistoryModal({ url, scans, onClose, onRescan, onDelete, 
                         <label>Risk Score</label>
                         <div className="score-display">
                           <div className="score-bar-container">
-                            <div 
-                              className="score-bar-fill"
-                              style={{
-                                width: `${scan.risk_score}%`,
-                                backgroundColor: getRiskColor(scan.risk_score)
-                              }}
-                            />
+                              <div 
+                                className="score-bar-fill"
+                                style={{
+                                  width: `${sanitizeScore(scan.risk_score)}%`,
+                                  backgroundColor: getRiskColor(sanitizeScore(scan.risk_score))
+                                }}
+                              />
                           </div>
-                          <span className="score-percentage">{scan.risk_score}%</span>
+                          <span className="score-percentage">{sanitizeScore(scan.risk_score)}%</span>
                         </div>
                       </div>
 

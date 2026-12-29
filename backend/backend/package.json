@@ -32,6 +32,7 @@
     "delayed-stream": "^1.0.0",
     "depd": "^2.0.0",
     "destroy": "^1.2.0",
+    "dotenv": "^16.6.1",
     "dunder-proto": "^1.0.1",
     "ee-first": "^1.1.1",
     "encodeurl": "^2.0.0",
@@ -87,6 +88,7 @@
     "negotiator": "^0.6.3",
     "node-domexception": "^1.0.0",
     "node-fetch": "^3.3.2",
+    "nodemailer": "^6.9.13",
     "nodemon": "^3.1.11",
     "normalize-path": "^3.0.0",
     "object-assign": "^4.1.1",
@@ -137,5 +139,9 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "env": {
+    "EMAIL_USER": "your-email@gmail.com",
+    "EMAIL_PASSWORD": "app-password-from-gmail"
+  }
 }
